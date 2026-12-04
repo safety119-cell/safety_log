@@ -9,8 +9,8 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="현장안전일지">
-<title>현장안전 업무일지</title>
+<meta name="apple-mobile-web-app-title" content="현장안전 LOG">
+<title>현장안전관리 LOG</title>
 <style>
 :root{
   --navy:#16365C; --navy2:#22507F; --orange:#F28C28; --bg:#F3F5F8; --card:#fff;
@@ -84,7 +84,7 @@ th{background:#EEF2F7}
 </head>
 <body>
 <header>
-  <h1>🦺 현장안전 업무일지</h1>
+  <h1>🦺 현장안전관리 LOG</h1>
   <div class="who" id="whoLine">금천구청 안전관리자</div>
 </header>
 
@@ -94,7 +94,7 @@ th{background:#EEF2F7}
   <div class="edit-banner hidden" id="editBanner"><span>✏️ 기존 기록을 수정하는 중입니다</span><button class="btn sm sec" onclick="resetForm()">새 기록</button></div>
 
   <div class="card">
-    <h2>📍 방문 기본정보</h2>
+    <h2>📍 현장 점검기본정보</h2>
     <div class="row">
       <div><label>방문일자</label><input type="date" id="f-date"></div>
     </div>
@@ -109,15 +109,18 @@ th{background:#EEF2F7}
     <div class="row"><input id="f-addr" placeholder="주소 또는 위치"><button class="btn sm sec" style="flex:0 0 auto" onclick="getGPS()">📡 GPS</button></div>
     <div class="row">
       <div><label>공종/사업 구분</label>
-        <select id="f-kind"><option value="">선택</option><option>건축공사</option><option>토목공사</option><option>도로·굴착공사</option><option>철거·해체공사</option><option>전기·설비공사</option><option>조경·녹지</option><option>청소·환경</option><option>시설물 유지관리</option><option>공공근로·일자리사업</option><option>기타</option></select></div>
-      <div><label>업체(시공사)</label><input id="f-company" placeholder="업체명"></div>
+        <select id="f-kindA" onchange="kindAChanged()"><option value="">대분류 선택</option></select></div>
+      <div><label>세부 구분</label>
+        <select id="f-kindB" onchange="kindBChanged()" disabled><option value="">세부 선택</option></select></div>
     </div>
-    <label>현장 관계자 (대리인/관리감독자)</label>
+    <input type="hidden" id="f-kind">
+    <label>관련부서(시공사)</label><input id="f-company" placeholder="부서명 또는 시공사명">
+    <label>관리감독자(현장대리인)</label>
     <input id="f-contact" placeholder="성명 / 직위">
   </div>
 
   <div class="card">
-    <h2>✅ 수행 업무 (복수 선택)</h2>
+    <h2>✅ 주요지원업무 (복수 선택)</h2>
     <div class="tasks" id="taskBtns">
       <div class="task" data-t="insp"><span class="e">🔍</span>현장안전점검</div>
       <div class="task" data-t="edu"><span class="e">📚</span>안전교육 지원</div>
@@ -199,7 +202,7 @@ th{background:#EEF2F7}
 
   <div class="card">
     <h2>📷 현장 사진</h2>
-    <label style="margin-top:0">📌 지금 찍을 사진의 구분 <span style="color:var(--orange)">(위에서 수행 업무를 먼저 선택)</span></label>
+    <label style="margin-top:0">📌 지금 찍을 사진의 구분 <span style="color:var(--orange)">(위에서 주요지원업무를 먼저 선택)</span></label>
     <div class="chips" id="photoTaskChips"></div>
     <div class="row">
       <button class="btn sec" onclick="document.getElementById('camIn').click()">📸 촬영</button>
@@ -219,7 +222,7 @@ th{background:#EEF2F7}
 <!-- ============ 2. 기록 ============ -->
 <section id="v-list" class="hidden">
   <div class="search">
-    <input id="q" placeholder="🔎 현장명·업체·내용 검색" oninput="renderList()">
+    <input id="q" placeholder="🔎 현장명·관련부서·내용 검색" oninput="renderList()">
     <select id="qTask" style="max-width:120px" onchange="renderList()"><option value="">전체 업무</option><option value="insp">안전점검</option><option value="edu">안전교육</option><option value="risk">위험성평가</option><option value="tbm">TBM</option></select>
   </div>
   <div id="followList"></div>
@@ -431,7 +434,42 @@ function fill(r){
   s('e-type',e.type||'정기교육'); s('e-topic',e.topic); s('e-people',e.people??0); s('e-min',e.minutes??0);
   s('r-type',k.type||'최초평가'); s('r-process',k.process); s('r-hazards',k.hazards??0); s('r-measures',k.measures??0); s('r-detail',k.detail);
   s('t-people',t.people??0); s('t-min',t.minutes??10); s('t-leader',t.leader); s('t-content',t.content);
-  photos=(r.photos||[]).map(p=>({...p})); syncTasks(); renderPhotos();
+  photos=(r.photos||[]).map(p=>({...p})); syncTasks(); renderPhotos(); syncKind();
+}
+/* ================= 공종/사업 구분 (대분류 > 세부) ================= */
+const KIND_TREE = {
+  '공원녹지 관리': ['공원관리','가로띠녹지관리','안양천장미원관리','산지계곡관리','민원처리','기타'],
+  '환경미화': ['청사위생원','거리청소(환경공무과)','실내청소','시설물청소','민원처리','기타'],
+  '재활용 선별·적환장': ['폐기물처리','재활용선별 및 처리','청소차량운행','로더 및 지게차 운행','기타'],
+  '도로·보도 보수': ['차도보수','보도보수','민원처리'],
+  '치수·하수 시설': ['빗물펌프장운영','안양천관리','밀폐공간 작업','기타'],
+  '공공시설물 유지관리': ['청사시설물','체육문화시설','주차장관리','기타'],
+  '동주민센터 관리': ['시설물관리','실내외 청소작업'],
+  '조리 및 배식': [],
+  '도급·용역사업': ['건설공사외 도급사업','연간단가사업','보수 및 설치작업','행사','기타'],
+  '건설공사 발주': [],
+  '기타': ['안전관리대상 작업','기타']
+};
+const KIND_SEP = ' > ';
+$('f-kindA').innerHTML = '<option value="">대분류 선택</option>' + Object.keys(KIND_TREE).map(k=>`<option>${k}</option>`).join('');
+function fillKindB(a, b){
+  const sel=$('f-kindB'), subs=KIND_TREE[a]||[];
+  sel.innerHTML = '<option value="">'+(a&&!subs.length?'(세부 없음)':'세부 선택')+'</option>' + subs.map(x=>`<option>${x}</option>`).join('');
+  if(b && !subs.includes(b)) sel.insertAdjacentHTML('beforeend',`<option>${esc(b)}</option>`);
+  sel.value = b||''; sel.disabled = !subs.length && !b;
+}
+function writeKind(){
+  const a=$('f-kindA').value, b=$('f-kindB').value;
+  $('f-kind').value = a ? (b ? a+KIND_SEP+b : a) : '';
+  saveDraft();
+}
+function kindAChanged(){ fillKindB($('f-kindA').value,''); writeKind(); }
+function kindBChanged(){ writeKind(); }
+function syncKind(){ // 저장값 → 화면 선택상자
+  const v=$('f-kind').value||''; const i=v.indexOf(KIND_SEP);
+  const a=i<0?v:v.slice(0,i), b=i<0?'':v.slice(i+KIND_SEP.length), A=$('f-kindA');
+  if(a && !KIND_TREE[a] && ![...A.options].some(o=>o.value===a)) A.insertAdjacentHTML('beforeend',`<option>${esc(a)}</option>`); // 예전 항목 보존
+  A.value=a; fillKindB(a,b);
 }
 function resetForm(confirmFirst){
   if(confirmFirst===true && !confirm('입력 중인 내용을 모두 지울까요?')) return;
@@ -499,7 +537,7 @@ async function saveRecord(){
   const r=collect();
   if(!r.site){ toast('현장명을 입력해 주세요'); $('f-site').focus(); return; }
   if(!r.date){ toast('방문일자를 입력해 주세요'); return; }
-  if(!r.tasks.length){ toast('수행 업무를 1개 이상 선택해 주세요'); return; }
+  if(!r.tasks.length){ toast('주요지원업무를 1개 이상 선택해 주세요'); return; }
   const old = RECORDS.find(x=>x.id===r.id);
   r.created = old?.created || new Date().toISOString(); r.updated=new Date().toISOString();
   if(old) r.followDone = old.followDone;
@@ -554,7 +592,7 @@ async function delRecord(id){ if(!confirm('이 기록을 삭제할까요? (되�
 function updateSiteList(){ $('siteList').innerHTML=[...new Set(RECORDS.map(r=>r.site))].map(s=>`<option value="${esc(s)}">`).join(''); }
 $('f-site').addEventListener('change',()=>{ // 기존 현장 선택 시 정보 자동 채움
   const r=RECORDS.find(x=>x.site===$('f-site').value); if(!r) return;
-  if(!$('f-addr').value) $('f-addr').value=r.addr||''; if(!$('f-kind').value) $('f-kind').value=r.kind||'';
+  if(!$('f-addr').value) $('f-addr').value=r.addr||''; if(!$('f-kind').value){ $('f-kind').value=r.kind||''; syncKind(); }
   if(!$('f-company').value) $('f-company').value=r.company||''; if(!$('f-contact').value) $('f-contact').value=r.contact||'';
 });
 
@@ -683,9 +721,9 @@ function recordBody(r,withPhotos=true){
   <tr><th>방문일시</th><td>${krDate(r.date)} ${esc(r.start||'')}${r.end?' ~ '+esc(r.end):''}</td></tr>
   <tr><th>현장명</th><td>${esc(r.site)}</td></tr>
   <tr><th>위치</th><td>${esc(r.addr)}</td></tr>
-  <tr><th>공종 / 업체</th><td>${esc([r.kind,r.company].filter(Boolean).join(' / '))}</td></tr>
-  <tr><th>현장 관계자</th><td>${esc(r.contact)}</td></tr>
-  <tr><th>수행 업무</th><td>${r.tasks.map(t=>TASKS[t]).join(', ')}</td></tr></table>`;
+  <tr><th>공종 / 관련부서</th><td>${esc([r.kind,r.company].filter(Boolean).join(' / '))}</td></tr>
+  <tr><th>관리감독자(현장대리인)</th><td>${esc(r.contact)}</td></tr>
+  <tr><th>주요지원업무</th><td>${r.tasks.map(t=>TASKS[t]).join(', ')}</td></tr></table>`;
   if(r.insp) h+=`<h2>현장안전점검</h2><table><tr><th>점검 분야</th><td>${esc(r.insp.areas.join(', ')||'-')}</td></tr>
     <tr><th>지적사항</th><td>${r.insp.count}건 (${esc(r.insp.action)})</td></tr><tr><th>지적 및 조치내용</th><td>${nl(r.insp.items)||'-'}</td></tr>
     <tr><th>양호 사항</th><td>${esc(r.insp.good)||'-'}</td></tr></table>`;
@@ -816,7 +854,7 @@ function buildReport(){
   $('repWrap').classList.remove('hidden'); $('repPreview').scrollIntoView({behavior:'smooth'});
 }
 function detailTable(list){
-  return `<table class="c"><tr><th>연번</th><th>일자</th><th>현장명</th><th>수행업무</th><th>주요 내용</th></tr>${list.map((r,i)=>`<tr><td>${i+1}</td><td>${r.date.slice(5).replace('-','.')}</td><td>${esc(r.site)}</td><td>${r.tasks.map(t=>TASKS[t].replace(/ 지원| 실시 지원/,'')).join(', ')}</td><td style="text-align:left">${esc(summaryLine(r))}</td></tr>`).join('')}</table>`;
+  return `<table class="c"><tr><th>연번</th><th>일자</th><th>현장명</th><th>주요지원업무</th><th>주요 내용</th></tr>${list.map((r,i)=>`<tr><td>${i+1}</td><td>${r.date.slice(5).replace('-','.')}</td><td>${esc(r.site)}</td><td>${r.tasks.map(t=>TASKS[t].replace(/ 지원| 실시 지원/,'')).join(', ')}</td><td style="text-align:left">${esc(summaryLine(r))}</td></tr>`).join('')}</table>`;
 }
 function reportHTML(){ const c=$('repPreview').cloneNode(true); c.querySelectorAll('style').forEach(x=>x.remove()); return c.innerHTML; }
 function exportReportDoc(){ saveDocx(reportHTML(), `${safeName($('repTitle').value)}.docx`); }
@@ -829,7 +867,7 @@ function printReport(){
 /* ================= CSV ================= */
 function exportCSV(){
   const list=inPeriod(); if(!list.length) return toast('해당 기간 기록이 없습니다');
-  const head=['연번','방문일자','시작','종료','현장명','위치','공종','업체','현장관계자','수행업무',
+  const head=['연번','방문일자','시작','종료','현장명','위치','공종','관련부서(시공사)','관리감독자(현장대리인)','주요지원업무',
     '점검여부','점검분야','지적건수','조치결과','지적·조치내용','교육여부','교육구분','교육주제','교육인원','교육시간(분)',
     '위험성평가여부','평가유형','대상공정','위험요인(건)','개선대책(건)','TBM여부','TBM인원','TBM시간(분)','TBM전달사항',
     '종합의견','후속조치','후속조치내용','이행확인예정일','이행완료','사진수','점검사진','교육사진','위험성평가사진','TBM사진','기타사진','사진설명'];

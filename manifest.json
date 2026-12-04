@@ -1,6 +1,6 @@
 {
-  "name": "현장안전 업무일지",
-  "short_name": "현장안전일지",
+  "name": "현장안전관리 LOG",
+  "short_name": "현장안전 LOG",
   "description": "현장 안전점검·안전교육·위험성평가·TBM 업무 기록 및 보고서 작성",
   "lang": "ko",
   "start_url": "./safety.html",
